@@ -3,7 +3,6 @@ import multer from "multer";
 import { supabaseAdmin } from "../supabaseClient.js";
 import { requireAuth, requireProfile } from "../middleware/auth.js";
 import { asyncHandler, parseId, unwrap, toApiUser, toApiProfile } from "../utils/helpers.js";
-import { parse } from "dotenv";
 
 const router = Router();
 
@@ -56,7 +55,7 @@ function readFields(body, { requireAll }) {
             continue;
         }
         const value = String(raw).trim();
-        if (rule.valid(value)) values[key] = value;
+        if (rule.valid(value)) values[key] = key === "email" ? value.toLowerCase() : value;
         else errors.push(rule.message);
     }
 
@@ -216,28 +215,21 @@ router.get("/:id/connections", asyncHandler(async (req, res) => {
     res.json(rows.map((row) => toApiUser(row.connected)));
 }));
 
-// ---------- POST /users/:id/connections ----------
-router.post("/:id/connections", asyncHandler(async (req, res) => {
-    const id = parseId(req.params.id);
-    const otherId = parseId(req.body?.connectedUserId);
-    if (!id || !otherId) return res.status(400).json({ error: "Invalid user id." });
-
-    unwrap(
-        await supabaseAdmin.from("connections").upsert(
-            { user_id: id, connected_user_id: otherId },
-            { onConflict: "user_id,connected_user_id", ignoreDuplicates: true }
-        )
-    );
-    res.status(201).json({ userId: id, connectedUserId: otherId });
-}));
-
 // ---------- DELETE /users/:id/connections/:otherId ----------
 router.delete("/:id/connections/:otherId", asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
     const otherId = parseId(req.params.otherId);
     if (!id || !otherId) return res.status(400).json({ error: "Invalid user id." });
 
-    unwrap (await supabaseAdmin.from("connections").delete().eq("user_id", id).eq("connected_user_id", otherId));
+    unwrap(
+        await supabaseAdmin
+            .from("connections")
+            .delete()
+            .or(
+                `and(user_id.eq.${id},connected_user_id.eq.${otherId}),` +
+                `and(user_id.eq.${otherId},connected_user_id.eq.${id})`
+            )
+    );
     res.status(204).end();
 }));
 
