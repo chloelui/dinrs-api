@@ -1,10 +1,12 @@
 import { Router } from "express";
 import multer from "multer";
 import { supabaseAdmin } from "../supabaseClient.js";
-import { requireAuth, requireProfile } from "../middleware/auth.js";
+import { requireAuth, requireProfile, requireAdmin } from "../middleware/auth.js";
 import { asyncHandler, parseId, unwrap, toApiUser, toApiProfile } from "../utils/helpers.js";
 
 const router = Router();
+const canActAs = (req, id) => req.profile.id === id || req.profile.role === "admin";
+const notYours = (res) => res.status(403).json({ error: "You can only change your own account." });
 
 // ---------- file uploads ----------
 const upload = multer({
@@ -49,6 +51,7 @@ function readFields(body, { requireAll }) {
     const values = {};
 
     for (const [key, rule] of Object.entries(textRules)) {
+        if (key === "email" && !requireAll) continue;
         const raw = body[key];
         if (raw === undefined) {
             if (requireAll && !rule.optional) errors.push(rule.message);
@@ -83,7 +86,7 @@ function toColumns(v) {
 }
 
 // ---------- GET /users/profiles (login required) ----------
-router.get("/profiles", requireAuth, asyncHandler(async (req, res) => {
+router.get("/profiles", requireAuth, requireProfile, requireAdmin, asyncHandler(async (req, res) => {
     const rows = unwrap(
         await supabaseAdmin.from("users").select("*, user_profiles ( date_of_birth, hometown, pronouns, instagram_handle, dietary_restrictions )").order("id")
     );
@@ -121,13 +124,14 @@ router.post("/", upload.single("image"), asyncHandler(async (req, res) => {
             profile_picture_url: req.file ? fileToDataUrl(req.file) : null,
         }).select().single()
     );
-    res.status(201).json(toApiUser(row));
+    res.status(201).json(toApiUser(row, { includeEmail: true }));
 }));
 
 // ---------- PUT /users/:id ----------
-router.put("/:id", upload.single("image"), asyncHandler(async (req, res) => {
+router.put("/:id", requireAuth, requireProfile, upload.single("image"), asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ error: "Invalid user id." });
+    if (!canActAs(req, id)) return notYours(res);
 
     const body = req.body ?? {};
     const { values, errors } = readFields(body, { requireAll: false });
@@ -141,16 +145,23 @@ router.put("/:id", upload.single("image"), asyncHandler(async (req, res) => {
         await supabaseAdmin.from("users").update(updates).eq("id", id).select().maybeSingle()
     );
     if (!row) return res.status(404).json({ error: "User not found." });
-    res.json(toApiUser(row));
+    res.json(toApiUser(row, { includeEmail: true }));
 }));
 
 // ---------- DELETE /users/:id ----------
-router.delete("/:id", asyncHandler(async (req, res) => {
+router.delete("/:id", requireAuth, requireProfile, asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ error: "Invalid user id." });
+    if (!canActAs(req, id)) return notYours(res);
 
-    const deleted = unwrap(await supabaseAdmin.from("users").delete().eq("id", id).select("id"));
-    if (deleted.length === 0) return res.status(404).json({ error: "User not found." });
+    const row = unwrap(await supabaseAdmin.from("users").select("id, auth_id").eq("id", id).maybeSingle());
+    if (!row) return res.status(404).json({ error: "User not found." });
+
+    unwrap(await supabaseAdmin.from("users").delete().eq("id", id));
+    if (row.auth_id) {
+        const { error } = await supabaseAdmin.auth.admin.deleteUser(row.auth_id);
+        if (error) console.error("Couldn't delete login:", error);
+    }
     res.status(204).end();
 }));
 
@@ -205,9 +216,10 @@ router.put("/:id/profile", requireAuth, requireProfile, asyncHandler(async (req,
 }));
 
 // ---------- GET /users/:id/connections ----------
-router.get("/:id/connections", asyncHandler(async (req, res) => {
+router.get("/:id/connections", requireAuth, requireProfile, asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ error: "Invalid user id. "});
+    if (!canActAs(req, id)) return notYours(res);
 
     const rows = unwrap(
         await supabaseAdmin.from("connections").select("created_at, connected:users!connected_user_id (*)").eq("user_id", id).order("created_at", { ascending: false })
@@ -216,10 +228,11 @@ router.get("/:id/connections", asyncHandler(async (req, res) => {
 }));
 
 // ---------- DELETE /users/:id/connections/:otherId ----------
-router.delete("/:id/connections/:otherId", asyncHandler(async (req, res) => {
+router.delete("/:id/connections/:otherId", requireAuth, requireProfile, asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
     const otherId = parseId(req.params.otherId);
     if (!id || !otherId) return res.status(400).json({ error: "Invalid user id." });
+    if (!canActAs(req, id)) return notYours(res);
 
     unwrap(
         await supabaseAdmin

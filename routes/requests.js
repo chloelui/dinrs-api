@@ -1,17 +1,19 @@
 import { Router } from "express";
 import { supabaseAdmin } from "../supabaseClient.js";
 import { asyncHandler, parseId, unwrap } from "../utils/helpers.js";
+import { requireAuth, requireProfile } from "../middleware/auth.js";
 
 const router = Router();
 
-// change this after switching to real login with tokens
-function actingUser(req, res, next) {
+router.use("/:meId", requireAuth, requireProfile, (req, res, next) => {
     const id = parseId(req.params.meId);
     if (!id) return res.status(400).json({ error: "Invalid user id." });
+    if (id !== req.profile.id) {
+        return res.status(403).json({ error: "You can only act as yourself." });
+    }
     req.meId = id;
     next();
-}
-router.use("/:meId", actingUser);
+});
 
 async function isConnected(a, b) {
   const rows = unwrap(await supabaseAdmin.from("connections").select("user_id").eq("user_id", a).eq("connected_user_id", b).limit(1));

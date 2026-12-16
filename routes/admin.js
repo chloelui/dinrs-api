@@ -5,7 +5,7 @@ import { asyncHandler, parseId, unwrap } from "../utils/helpers.js";
 
 const router = Router();
 
-// All routes require login and admin role
+// all routes require login and admin role
 router.use(requireAuth, requireAdmin);
 
 // GET /admin/users: account overview
