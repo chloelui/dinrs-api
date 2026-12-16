@@ -13,12 +13,12 @@ export function unwrap({ data, error }) {
     return data;
 }
 
-export function toApiUser(row) {
+export function toApiUser(row, { includeEmail = false } = {}) {
   return {
     id: row.id,
+    ...(includeEmail && { email: row.email }),
     firstName: row.first_name,
     lastName: row.last_name,
-    email: row.email,
     major: row.major,
     graduationYear: String(row.graduation_year),
     bio: row.bio,

@@ -46,7 +46,8 @@ router.post("/refresh", asyncHandler(async (req, res) => {
 
 // GET /auth/me: who am I?
 router.get("/me", requireAuth, (req, res) => {
-    res.json({ email: req.authUser.email, profile: req.profile });
+    const p = req.profile;
+    res.json({ email: req.authUser.email, profile: p && { id: p.id, email: p.email, role: p.role } });
 });
 
 export default router;
