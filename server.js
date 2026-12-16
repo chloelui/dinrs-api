@@ -6,12 +6,17 @@ import usersRouter from "./routes/users.js";
 import postsRouter from "./routes/posts.js";
 import adminRouter from "./routes/admin.js";
 import requestsRouter from "./routes/requests.js";
+import rateLimit from "express-rate-limit";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors({ origin: process.env.CLIENT_ORIGIN || "http://localhost:5173" }));
 app.use(express.json());
+
+// limit 30 tries/15 mins per visitor in login/signup
+const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false });
+app.use("/auth", limiter);
 
 app.get("/", (req, res) => {
   res.json({ status: "users_api is running" });
