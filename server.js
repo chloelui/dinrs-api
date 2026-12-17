@@ -5,8 +5,9 @@ import authRouter from "./routes/auth.js";
 import usersRouter from "./routes/users.js";
 import postsRouter from "./routes/posts.js";
 import adminRouter from "./routes/admin.js";
+import contactRouter from "./routes/contact.js";
 import requestsRouter from "./routes/requests.js";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -27,6 +28,7 @@ app.use("/users", usersRouter);
 app.use("/posts", postsRouter);
 app.use("/admin", adminRouter);
 app.use("/requests", requestsRouter);
+app.use("/contact", contactRouter);
 
 // send JSON 404 if nothing matched
 app.use((req, res) => {

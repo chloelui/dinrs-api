@@ -1,4 +1,4 @@
--- Schema for posts, likes, and comments
+-- schema for posts, likes, and comments
 ALTER TABLE posts
   ADD COLUMN IF NOT EXISTS dining_hall TEXT,
   ADD COLUMN IF NOT EXISTS image_url TEXT;
