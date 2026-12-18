@@ -13,10 +13,12 @@ router.post("/", limiter, requireAuth, requireProfile, asyncHandler(async (req, 
   const clean = (key) => String(req.body?.[key] ?? "").trim();
   const firstName = clean("firstName");
   const lastName = clean("lastName");
-  const email = clean("email").toLowerCase();
   const message = clean("message");
 
-  if (!firstName || !lastName || !message || !/^\S+@\S+\.\S+$/.test(email)) {
+  // email comes from verified login token
+  const accountEmail = req.authUser.email.toLowerCase();
+
+  if (!firstName || !lastName || !message) {
     return res.status(400).json({ error: "Please fill in every field with valid information." });
   }
   if (message.split(/\s+/).length > 500 || message.length > 5000) {
@@ -25,10 +27,10 @@ router.post("/", limiter, requireAuth, requireProfile, asyncHandler(async (req, 
 
   unwrap(await supabaseAdmin.from("contact_messages").insert({
     user_id: req.profile.id,
-    account_email: req.authUser.email,
+    account_email: accountEmail,
     first_name: firstName,
     last_name: lastName,
-    email,
+    email: accountEmail,
     message,
   }));
   res.status(201).json({ message: "Message sent." });
