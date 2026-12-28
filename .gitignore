@@ -1,3 +1,5 @@
 .env
 node_modules
 render_data.sql
+dist
+.firebase
